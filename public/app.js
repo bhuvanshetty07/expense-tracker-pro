@@ -10,16 +10,6 @@ const state = {
 const API = window.location.origin || "http://127.0.0.1:5000";
 const authPanel = document.getElementById("auth-panel");
 const appShell = document.getElementById("app-shell");
-let firebaseAuth = null;
-let firebaseApp = null;
-
-function getFirebaseConfig() {
-  const config = window.__FIREBASE_CONFIG__ || {};
-  if (!config.apiKey || !config.projectId) {
-    return null;
-  }
-  return config;
-}
 
 async function requestJson(url, options = {}) {
   try {
@@ -107,7 +97,6 @@ function renderDashboard() {
     return acc;
   }, {});
   const totalCategories = Object.entries(categories).sort((a, b) => b[1] - a[1]);
-  const maxCategoryValue = totalCategories[0] ? totalCategories[0][1] : 1;
   const summaryStats = getSummaryStats(visibleExpenses);
   const pieChartMarkup = buildPieChartMarkup(totalCategories);
   const barChartMarkup = buildBarChartMarkup(totalCategories);
@@ -187,15 +176,15 @@ function renderDashboard() {
   if (clearBtn) clearBtn.addEventListener("click", () => { state.editingExpense = null; renderDashboard(); });
   const searchInput = appShell.querySelector("#search-input");
 
-searchInput?.addEventListener("input", (event) => {
-  state.filters.search = event.target.value;
+  searchInput?.addEventListener("input", (event) => {
+    state.filters.search = event.target.value;
 
-  clearTimeout(window.searchTimer);
+    clearTimeout(window.searchTimer);
 
-  window.searchTimer = setTimeout(() => {
-    renderDashboard();
-  }, 300);
-}); 
+    window.searchTimer = setTimeout(() => {
+      renderDashboard();
+    }, 300);
+  });
   appShell.querySelector("#category-filter")?.addEventListener("change", (event) => { state.filters.category = event.target.value; renderDashboard(); });
   appShell.querySelector("#month-filter")?.addEventListener("change", (event) => { state.filters.month = Number(event.target.value); renderDashboard(); });
   appShell.querySelector("#year-filter")?.addEventListener("change", (event) => { state.filters.year = Number(event.target.value); renderDashboard(); });
@@ -304,43 +293,6 @@ async function handleAuthSubmit(event) {
   const payload = Object.fromEntries(new FormData(form).entries());
   const endpoint = state.mode === "register" ? "/auth/register" : "/auth/login";
 
-  if (window.firebase && getFirebaseConfig()) {
-    try {
-      if (!firebaseAuth || !firebaseApp) {
-        firebaseApp = window.firebase.apps.length ? window.firebase.apps[0] : window.firebase.initializeApp(getFirebaseConfig());
-        firebaseAuth = window.firebase.auth();
-      }
-
-      const email = payload.email;
-      const password = payload.password;
-      const authMethod = state.mode === "register"
-        ? firebaseAuth.createUserWithEmailAndPassword(email, password)
-        : firebaseAuth.signInWithEmailAndPassword(email, password);
-      const result = await authMethod;
-      const idToken = await result.user.getIdToken();
-      const { response, data } = await requestJson(`${API}${endpoint}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, idToken }),
-      });
-
-      if (!response?.ok) {
-        showToast(data.message || "Authentication failed");
-        return;
-      }
-
-      localStorage.setItem("token", data.token);
-      state.user = { name: data.name, email: data.email };
-      showToast("Signed in successfully");
-      await loadExpenses();
-      renderAuth();
-      renderDashboard();
-    } catch (error) {
-      showToast(error.message || "Authentication failed");
-    }
-    return;
-  }
-
   const { response, data } = await requestJson(`${API}${endpoint}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -372,14 +324,6 @@ async function loadExpenses() {
 }
 
 async function logout() {
-  try {
-    if (firebaseAuth) {
-      await firebaseAuth.signOut();
-    }
-  } catch (error) {
-    console.warn("Firebase signout skipped", error.message);
-  }
-
   localStorage.removeItem("token");
   state.user = null;
   state.expenses = [];
@@ -435,38 +379,6 @@ async function deleteExpense(id) {
 }
 
 async function bootstrap() {
-  const config = getFirebaseConfig();
-  if (window.firebase && config) {
-    try {
-      firebaseApp = window.firebase.apps.length ? window.firebase.apps[0] : window.firebase.initializeApp(config);
-      firebaseAuth = window.firebase.auth();
-      firebaseAuth.onAuthStateChanged(async (user) => {
-        if (!user) {
-          renderAuth();
-          renderDashboard();
-          return;
-        }
-
-        const token = await user.getIdToken();
-        localStorage.setItem("token", token);
-        try {
-          const { response, data } = await requestJson(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
-          if (response?.ok) {
-            state.user = data;
-            await loadExpenses();
-          }
-        } catch (error) {
-          console.error(error);
-        }
-        renderAuth();
-        renderDashboard();
-      });
-      return;
-    } catch (error) {
-      console.warn("Firebase client initialization skipped", error.message);
-    }
-  }
-
   const token = localStorage.getItem("token");
   if (token) {
     try {
