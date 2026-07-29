@@ -57,8 +57,23 @@ npm run dev
 ```
 
 ## 📸 Screenshots
+### Login Page
+![Login](screenshots/Screenshot%202026-07-30%20014350.png)
 
-(Add screenshots here after deployment)
+### Dashboard
+![Dashboard](screenshots/Screenshot%202026-07-30%20014413.png)
+
+### Add Expense
+![Add Expense](screenshots/Screenshot%202026-07-30%20014557.png)
+
+### Filters
+![Filters](screenshots/Screenshot%202026-07-30%20014624.png)
+
+### Insights
+![Insights](screenshots/Screenshot%202026-07-30%20014702.png)
+
+### Expense List
+![Expense List](screenshots/Screenshot%202026-07-30%20014720.png)
 
 ## 👨‍💻 Developer
 
