@@ -1,12 +1,9 @@
 // utils/generateToken.js
-// This helper creates a JWT for authenticated users.
+// Signs a JWT for a given user id.
 
 const jwt = require("jsonwebtoken");
 
-const generateToken = (userId) => {
-  return jwt.sign({ id: userId }, process.env.JWT_SECRET, {
-    expiresIn: "7d",
-  });
-};
+const generateToken = (id) =>
+  jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "30d" });
 
 module.exports = generateToken;

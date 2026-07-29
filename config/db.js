@@ -1,7 +1,7 @@
 // config/db.js
-// Initialize Firebase Admin so the app can use Firestore without MongoDB.
+// Connects to MongoDB Atlas using Mongoose.
 
-const admin = require("firebase-admin");
+const mongoose = require("mongoose");
 
 let cachedConnection = null;
 
@@ -10,31 +10,20 @@ const connectDB = async () => {
     return cachedConnection;
   }
 
+  const mongoUri = process.env.MONGO_URI;
+
+  if (!mongoUri) {
+    throw new Error("MONGO_URI is not set in environment variables");
+  }
+
   try {
-    const hasApp = admin.apps && admin.apps.length > 0;
-    if (!hasApp) {
-      const projectId = process.env.FIREBASE_PROJECT_ID || "expense-tracker-pro";
-      const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
-        ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
-        : null;
-
-      if (serviceAccount) {
-        admin.initializeApp({
-          credential: admin.credential.cert(serviceAccount),
-          projectId,
-        });
-      } else {
-        admin.initializeApp({ projectId });
-      }
-    }
-
-    cachedConnection = { connected: true, provider: "firebase" };
-    console.log("Firebase Admin initialized successfully");
+    const connection = await mongoose.connect(mongoUri);
+    cachedConnection = connection;
+    console.log("MongoDB connected successfully");
     return cachedConnection;
   } catch (error) {
-    console.warn("Firebase initialization failed:", error.message);
-    cachedConnection = { connected: false, provider: "firebase-fallback" };
-    return cachedConnection;
+    console.error("MongoDB connection failed:", error.message);
+    throw error;
   }
 };
 

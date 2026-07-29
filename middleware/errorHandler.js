@@ -1,12 +1,14 @@
 // middleware/errorHandler.js
-// This middleware catches errors thrown in the app and sends a clean response.
+// Centralized error handler for the Express app.
 
 const errorHandler = (err, req, res, next) => {
   console.error(err.stack);
 
-  res.status(err.status || 500).json({
-    success: false,
-    message: err.message || "Server Error",
+  const statusCode = res.statusCode && res.statusCode !== 200 ? res.statusCode : 500;
+
+  res.status(statusCode).json({
+    message: err.message || "Server error",
+    stack: process.env.NODE_ENV === "production" ? undefined : err.stack,
   });
 };
 

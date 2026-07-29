@@ -1,10 +1,8 @@
 // controllers/healthController.js
-// This controller returns the backend health message for the home route.
+// Simple health check endpoint for the backend.
 
 const getHealthMessage = (req, res) => {
-  res.status(200).send("Expense Tracker Pro Backend Running");
+  res.json({ status: "ok", message: "Expense Tracker Pro API is running" });
 };
 
-module.exports = {
-  getHealthMessage,
-};
+module.exports = { getHealthMessage };

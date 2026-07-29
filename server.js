@@ -1,7 +1,7 @@
 // server.js
 // This is the main entry file for the backend.
 // It starts the Express application, loads environment variables,
-// connects to Firebase, and registers all routes.
+// connects to MongoDB, and registers all routes.
 
 const express = require("express");
 const path = require("path");
@@ -17,20 +17,6 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-
-app.get("/config.js", (_req, res) => {
-  const firebaseConfig = {
-    apiKey: process.env.FIREBASE_API_KEY || "",
-    authDomain: process.env.FIREBASE_AUTH_DOMAIN || `${process.env.FIREBASE_PROJECT_ID || "expense-tracker-pro"}.firebaseapp.com`,
-    projectId: process.env.FIREBASE_PROJECT_ID || "expense-tracker-pro",
-    appId: process.env.FIREBASE_APP_ID || "",
-    storageBucket: process.env.FIREBASE_STORAGE_BUCKET || "",
-    measurementId: process.env.FIREBASE_MEASUREMENT_ID || "",
-  };
-
-  res.type("application/javascript");
-  res.send(`window.__FIREBASE_CONFIG__ = ${JSON.stringify(firebaseConfig)};`);
-});
 
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/", routes);

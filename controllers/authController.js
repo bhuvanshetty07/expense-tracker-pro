@@ -1,124 +1,43 @@
 // controllers/authController.js
-// Handles user registration and login using JWT plus Firebase-backed user profiles.
+// Handles user registration and login using JWT + Mongoose.
 
-const admin = require("firebase-admin");
 const bcrypt = require("bcryptjs");
+const User = require("../models/User");
 const generateToken = require("../utils/generateToken");
 const asyncHandler = require("../utils/asyncHandler");
-const { createUserProfile, findUserByEmail, getUserProfile } = require("../utils/firestoreStore");
-
-const createFirebaseUser = async (name, email, password) => {
-  if (!admin.apps || admin.apps.length === 0) {
-    return null;
-  }
-
-  try {
-    return await admin.auth().createUser({ email, password, displayName: name });
-  } catch (error) {
-    console.warn("Firebase Auth registration unavailable:", error.message);
-    return null;
-  }
-};
-
-const verifyFirebaseToken = async (token) => {
-  if (!token || !admin.apps || admin.apps.length === 0) {
-    return null;
-  }
-
-  try {
-    return await admin.auth().verifyIdToken(token);
-  } catch (error) {
-    return null;
-  }
-};
 
 const registerUser = asyncHandler(async (req, res) => {
-  const { name, email, password, idToken } = req.body;
+  const { name, email, password } = req.body;
 
-  if (!name || !email || (!password && !idToken)) {
+  if (!name || !email || !password) {
     return res.status(400).json({ message: "Please provide name, email, and password" });
   }
 
-  const existingUser = await findUserByEmail(email);
+  const existingUser = await User.findOne({ email: email.toLowerCase() });
   if (existingUser) {
     return res.status(400).json({ message: "User already exists" });
   }
 
-  if (idToken) {
-    const decodedToken = await verifyFirebaseToken(idToken);
-    if (!decodedToken?.uid) {
-      return res.status(401).json({ message: "Invalid Firebase session" });
-    }
-
-    const user = await createUserProfile(decodedToken.uid, {
-      name: name || decodedToken.name || "",
-      email: email || decodedToken.email || "",
-      password: "",
-    });
-
-    return res.status(201).json({
-      _id: user.uid,
-      name: user.name,
-      email: user.email,
-      token: generateToken(user.uid),
-    });
-  }
-
   const hashedPassword = await bcrypt.hash(password, 10);
-  const firebaseUser = await createFirebaseUser(name, email, password);
-  const uid = firebaseUser?.uid || `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const user = await createUserProfile(uid, {
-    name,
-    email,
-    password: hashedPassword,
-  });
+  const user = await User.create({ name, email, password: hashedPassword });
 
   res.status(201).json({
-    _id: user.uid,
+    _id: user._id,
     name: user.name,
     email: user.email,
-    token: generateToken(user.uid),
+    token: generateToken(user._id),
   });
 });
 
 const loginUser = asyncHandler(async (req, res) => {
-  const { email, password, idToken } = req.body;
+  const { email, password } = req.body;
 
-  if (!email || (!password && !idToken)) {
+  if (!email || !password) {
     return res.status(400).json({ message: "Please provide email and password" });
   }
 
-  if (idToken) {
-    const decodedToken = await verifyFirebaseToken(idToken);
-    if (!decodedToken?.uid) {
-      return res.status(401).json({ message: "Invalid Firebase session" });
-    }
-
-    const existingUser = await getUserProfile(decodedToken.uid);
-    if (!existingUser) {
-      const profile = await createUserProfile(decodedToken.uid, {
-        name: decodedToken.name || "",
-        email: decodedToken.email || email,
-        password: "",
-      });
-      return res.json({
-        _id: profile.uid,
-        name: profile.name,
-        email: profile.email,
-        token: generateToken(profile.uid),
-      });
-    }
-
-    return res.json({
-      _id: existingUser.uid,
-      name: existingUser.name,
-      email: existingUser.email,
-      token: generateToken(existingUser.uid),
-    });
-  }
-
-  const user = await findUserByEmail(email);
-  if (!user || !user.password) {
+  const user = await User.findOne({ email: email.toLowerCase() });
+  if (!user) {
     return res.status(401).json({ message: "Invalid email or password" });
   }
 
@@ -128,29 +47,19 @@ const loginUser = asyncHandler(async (req, res) => {
   }
 
   res.json({
-    _id: user.uid,
+    _id: user._id,
     name: user.name,
     email: user.email,
-    token: generateToken(user.uid),
+    token: generateToken(user._id),
   });
 });
 
 const getCurrentUser = asyncHandler(async (req, res) => {
-  const profile = await getUserProfile(req.user.uid || req.user._id);
-
-  if (!profile) {
-    return res.status(404).json({ message: "User not found" });
-  }
-
   res.json({
-    _id: profile.uid,
-    name: profile.name,
-    email: profile.email,
+    _id: req.user._id,
+    name: req.user.name,
+    email: req.user.email,
   });
 });
 
-module.exports = {
-  registerUser,
-  loginUser,
-  getCurrentUser,
-};
+module.exports = { registerUser, loginUser, getCurrentUser };

@@ -1,5 +1,5 @@
 // utils/asyncHandler.js
-// This helper prevents repeated try/catch blocks in controllers.
+// Wraps async route handlers so errors are passed to Express's error handler.
 
 const asyncHandler = (fn) => (req, res, next) => {
   Promise.resolve(fn(req, res, next)).catch(next);

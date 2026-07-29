@@ -1,6 +1,8 @@
 const state = {
   user: null,
   expenses: [],
+  logs: [],
+  suggestions: [],
   filters: { category: "All", search: "", month: new Date().getMonth() + 1, year: new Date().getFullYear() },
   editingExpense: null,
   mode: "register",
@@ -100,6 +102,7 @@ function renderDashboard() {
   const summaryStats = getSummaryStats(visibleExpenses);
   const pieChartMarkup = buildPieChartMarkup(totalCategories);
   const barChartMarkup = buildBarChartMarkup(totalCategories);
+  const trendChartMarkup = buildTrendChartMarkup(state.expenses);
 
   appShell.innerHTML = `
     <div class="summary-grid">
@@ -154,7 +157,7 @@ function renderDashboard() {
         <input id="year-filter" type="number" value="${state.filters.year}" />
       </div>
     </div>
-    <div class="card">
+    <div class="card" style="margin-bottom: 16px;">
       <h3>Insights</h3>
       <div class="chart-grid">
         <div class="chart-card">
@@ -165,8 +168,20 @@ function renderDashboard() {
           <h4>Spending by category</h4>
           ${barChartMarkup}
         </div>
+        <div class="chart-card">
+          <h4>Monthly trend (last 6 months)</h4>
+          ${trendChartMarkup}
+        </div>
       </div>
       <div class="list">${visibleExpenses.length ? visibleExpenses.map(renderExpense).join("") : '<div class="empty-state">No expenses yet for this view.</div>'}</div>
+    </div>
+    <div class="card" style="margin-bottom: 16px;">
+      <h3>Savings suggestions</h3>
+      ${renderSuggestions(state.suggestions)}
+    </div>
+    <div class="card">
+      <h3>Recent activity</h3>
+      ${renderLogs(state.logs)}
     </div>
   `;
 
@@ -183,6 +198,7 @@ function renderDashboard() {
 
     window.searchTimer = setTimeout(() => {
       renderDashboard();
+      appShell.querySelector("#search-input")?.focus();
     }, 300);
   });
   appShell.querySelector("#category-filter")?.addEventListener("change", (event) => { state.filters.category = event.target.value; renderDashboard(); });
@@ -257,6 +273,35 @@ function buildBarChartMarkup(categories) {
   `;
 }
 
+function buildTrendChartMarkup(allExpenses) {
+  const now = new Date();
+  const months = [];
+  for (let i = 5; i >= 0; i -= 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleString(undefined, { month: "short" }), total: 0 });
+  }
+
+  allExpenses.forEach((expense) => {
+    const d = new Date(expense.date);
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    const match = months.find((m) => m.key === key);
+    if (match) match.total += Number(expense.amount || 0);
+  });
+
+  const max = Math.max(...months.map((m) => m.total), 1);
+
+  return `
+    <div style="display:flex; align-items:flex-end; gap:10px; height:140px; padding-top:10px;">
+      ${months.map((m) => `
+        <div style="display:flex; flex-direction:column; align-items:center; gap:6px; flex:1;">
+          <div style="width:100%; max-width:36px; height:${Math.max((m.total / max) * 110, 4)}px; background:linear-gradient(180deg, #38bdf8, #22c55e); border-radius:6px 6px 0 0;" title="₹${m.total.toFixed(2)}"></div>
+          <span class="muted" style="font-size:0.8rem;">${m.label}</span>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
 function renderExpense(expense) {
   return `
     <div class="expense-item">
@@ -275,6 +320,24 @@ function renderExpense(expense) {
       </div>
     </div>
   `;
+}
+
+function renderLogs(logs) {
+  if (!logs.length) return '<div class="empty-state">No activity yet.</div>';
+  return `<div class="list">${logs.map((log) => `
+    <div class="expense-item">
+      <div>
+        <strong>${escapeHtml(log.action)}</strong> — ${escapeHtml(log.expenseTitle)}
+        <div class="muted">${escapeHtml(log.category)} • ₹${Number(log.amount).toFixed(2)}</div>
+      </div>
+      <div class="muted">${new Date(log.createdAt).toLocaleString()}</div>
+    </div>
+  `).join("")}</div>`;
+}
+
+function renderSuggestions(suggestions) {
+  if (!suggestions.length) return '<div class="empty-state">No suggestions yet.</div>';
+  return `<div class="list">${suggestions.map((s) => `<div class="expense-item"><div>${escapeHtml(s.message)}</div></div>`).join("")}</div>`;
 }
 
 function getFilteredExpenses() {
@@ -315,11 +378,25 @@ async function handleAuthSubmit(event) {
 async function loadExpenses() {
   const token = localStorage.getItem("token");
   if (!token) return;
-  const { response, data } = await requestJson(`${API}/expenses`, { headers: { Authorization: `Bearer ${token}` } });
-  if (response?.ok && Array.isArray(data)) {
-    state.expenses = data;
+
+  const [expensesResult, logsResult, suggestionsResult] = await Promise.all([
+    requestJson(`${API}/expenses`, { headers: { Authorization: `Bearer ${token}` } }),
+    requestJson(`${API}/expenses/logs`, { headers: { Authorization: `Bearer ${token}` } }),
+    requestJson(`${API}/expenses/suggestions/savings`, { headers: { Authorization: `Bearer ${token}` } }),
+  ]);
+
+  if (expensesResult.response?.ok && Array.isArray(expensesResult.data)) {
+    state.expenses = expensesResult.data;
   } else {
-    showToast(data.message || "Unable to load expenses");
+    showToast(expensesResult.data.message || "Unable to load expenses");
+  }
+
+  if (logsResult.response?.ok && Array.isArray(logsResult.data)) {
+    state.logs = logsResult.data;
+  }
+
+  if (suggestionsResult.response?.ok && Array.isArray(suggestionsResult.data)) {
+    state.suggestions = suggestionsResult.data;
   }
 }
 
@@ -327,6 +404,8 @@ async function logout() {
   localStorage.removeItem("token");
   state.user = null;
   state.expenses = [];
+  state.logs = [];
+  state.suggestions = [];
   state.editingExpense = null;
   renderAuth();
   renderDashboard();
